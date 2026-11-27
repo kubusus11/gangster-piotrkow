@@ -1,0 +1,20 @@
+name: iOS
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build iPhone simulator app
+        run: |
+          xcodebuild -project GangsterPiotrkow.xcodeproj \
+            -scheme GangsterPiotrkow -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
