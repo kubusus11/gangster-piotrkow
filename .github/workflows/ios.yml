@@ -13,8 +13,20 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Check simulation and saved games
+        run: |
+          xcrun swiftc GangsterPiotrkow/Simulation.swift GangsterPiotrkow/SaveStore.swift Tests/SimulationSmoke.swift -o "$RUNNER_TEMP/simulation-smoke"
+          "$RUNNER_TEMP/simulation-smoke"
       - name: Build iPhone simulator app
         run: |
           xcodebuild -project GangsterPiotrkow.xcodeproj \
             -scheme GangsterPiotrkow -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/GangsterBuild" CODE_SIGNING_ALLOWED=NO build
+      - name: Launch on an iPhone simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime in json.load(sys.stdin)["devices"].values() for d in runtime if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$RUNNER_TEMP/GangsterBuild/Build/Products/Debug-iphonesimulator/GangsterPiotrkow.app"
+          xcrun simctl launch "$device" pl.gangster.piotrkow

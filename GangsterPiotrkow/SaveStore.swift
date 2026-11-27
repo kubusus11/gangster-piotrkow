@@ -6,6 +6,8 @@ struct SaveStore {
         var id: String { rawValue }
     }
 
+    var directory: URL? = nil
+
     private struct Snapshot: Codable {
         let version: Int
         let date: Date
@@ -59,9 +61,9 @@ struct SaveStore {
     }
 
     private func location(_ slot: Slot) throws -> URL {
-        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        let base = try directory ?? FileManager.default
+            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
             .appendingPathComponent("GangsterPiotrkow", isDirectory: true)
-            .appendingPathComponent(slot.rawValue)
-            .appendingPathExtension("json")
+        return base.appendingPathComponent(slot.rawValue).appendingPathExtension("json")
     }
 }

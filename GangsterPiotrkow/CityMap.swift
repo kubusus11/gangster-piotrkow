@@ -51,11 +51,24 @@ struct StreetMap: UIViewRepresentable {
 
     final class Coordinator: NSObject, MLNMapViewDelegate {
         var onSelect: (Int) -> Void
+        var sectors: [Sector] = []
         var labels: [String] = []
-        var items: [MLNPointAnnotation] = []
+        var layer: CityLayer?
+        var items: [any MLNAnnotation] = []
         var identifiers: [ObjectIdentifier: Int] = [:]
+        var colors: [ObjectIdentifier: UIColor] = [:]
 
         init(onSelect: @escaping (Int) -> Void) { self.onSelect = onSelect }
+
+        func mapView(_ mapView: MLNMapView, alphaForShapeAnnotation annotation: MLNShape) -> CGFloat { 0.35 }
+
+        func mapView(_ mapView: MLNMapView, strokeColorForShapeAnnotation annotation: MLNShape) -> UIColor {
+            colors[ObjectIdentifier(annotation)] ?? .clear
+        }
+
+        func mapView(_ mapView: MLNMapView, fillColorForPolygonAnnotation annotation: MLNPolygon) -> UIColor {
+            colors[ObjectIdentifier(annotation)] ?? .clear
+        }
 
         func mapView(_ mapView: MLNMapView, didSelect annotation: any MLNAnnotation) {
             if let id = identifiers[ObjectIdentifier(annotation as AnyObject)] {
@@ -77,18 +90,35 @@ struct StreetMap: UIViewRepresentable {
     func updateUIView(_ view: MLNMapView, context: Context) {
         let coordinator = context.coordinator
         coordinator.onSelect = onSelect
-        let labels = world.sectors.map { "\($0.id)|\($0.name)|\($0.latitude)|\($0.longitude)|\(layer.detail($0, world: world))" }
-        guard coordinator.labels != labels else { return }
+        let labels = world.sectors.map { layer.detail($0, world: world) }
+        guard coordinator.sectors != world.sectors || coordinator.labels != labels || coordinator.layer != layer else { return }
         view.removeAnnotations(coordinator.items)
+        coordinator.sectors = world.sectors
         coordinator.labels = labels
+        coordinator.layer = layer
         coordinator.identifiers.removeAll()
-        coordinator.items = world.sectors.map { sector in
+        coordinator.colors.removeAll()
+        coordinator.items.removeAll()
+        for (sector, label) in zip(world.sectors, labels) {
+            if layer != .streets {
+                let latitudeRadius = Double(sector.radius) / 111_120
+                let longitudeRadius = latitudeRadius / cos(sector.latitude * .pi / 180)
+                let coordinates = (0...36).map { index in
+                    let angle = Double(index) * .pi / 18
+                    return CLLocationCoordinate2D(latitude: sector.latitude + sin(angle) * latitudeRadius,
+                                                  longitude: sector.longitude + cos(angle) * longitudeRadius)
+                }
+                let outline = MLNPolygon(coordinates: coordinates, count: UInt(coordinates.count))
+                coordinator.colors[ObjectIdentifier(outline)] = UIColor(layer.color(sector, world: world))
+                coordinator.identifiers[ObjectIdentifier(outline)] = sector.id
+                coordinator.items.append(outline)
+            }
             let pin = MLNPointAnnotation()
             pin.coordinate = CLLocationCoordinate2D(latitude: sector.latitude, longitude: sector.longitude)
             pin.title = sector.name
-            pin.subtitle = layer.detail(sector, world: world)
+            pin.subtitle = label
             coordinator.identifiers[ObjectIdentifier(pin)] = sector.id
-            return pin
+            coordinator.items.append(pin)
         }
         view.addAnnotations(coordinator.items)
     }
